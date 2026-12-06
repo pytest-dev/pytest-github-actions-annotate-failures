@@ -166,7 +166,9 @@ def _build_workflow_command(
         ("title", title),
     ]
 
-    result = result + ",".join(f"{k}={v}" for k, v in entries if v is not None)
+    result = result + ",".join(
+        f"{k}={_escape_property(str(v))}" for k, v in entries if v is not None
+    )
 
     if message is not None:
         result = result + "::" + _escape(message)
@@ -176,3 +178,7 @@ def _build_workflow_command(
 
 def _escape(s: str) -> str:
     return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_property(s: str) -> str:
+    return _escape(s).replace(":", "%3A").replace(",", "%2C")
