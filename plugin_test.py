@@ -8,10 +8,35 @@ from collections import Counter
 import pytest
 from packaging import version
 
-from pytest_github_actions_annotate_failures.plugin import _AnnotateWarnings
+from pytest_github_actions_annotate_failures.plugin import (
+    _AnnotateWarnings,
+    _build_workflow_command,
+)
 
 PYTEST_VERSION = version.parse(pytest.__version__)
 pytest_plugins = "pytester"
+
+
+def test_workflow_command_escapes_properties():
+    command = _build_workflow_command(
+        "error",
+        "C:\\workspace\\tests\\test_%bad,\r\ncaf\u00e9.py",
+        7,
+        title="suite:%unit,\r\ncaf\u00e9",
+        end_line=9,
+        column=3,
+        end_column=5,
+        message="100%\nready",
+    )
+
+    assert command == (
+        "::error file=C%3A\\workspace\\tests\\test_%25bad%2C%0D%0Acaf\u00e9.py,"
+        "line=7,endLine=9,col=3,endColumn=5,title=suite%3A%25unit%2C%0D%0Acaf\u00e9"
+        "::100%25%0Aready"
+    )
+    assert _build_workflow_command("warning", "file.py", 0, title="") == (
+        "::warning file=file.py,line=0,title="
+    )
 
 
 def test_annotation_succeed_no_output(
