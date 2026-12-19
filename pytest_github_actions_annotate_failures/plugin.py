@@ -89,7 +89,8 @@ def compute_path(filesystempath: str) -> str:
             # os.path.relpath() will raise ValueError on Windows
             # when full_path and workspace have different mount points.
             rel_path = filesystempath
-        if not rel_path.startswith(".."):
+        is_outside = rel_path == os.pardir or rel_path.startswith(os.pardir + os.sep)
+        if not is_outside:
             filesystempath = rel_path
 
     return filesystempath
