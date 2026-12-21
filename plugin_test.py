@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import os
+import pathlib
 import sys
 import warnings
 from collections import Counter
@@ -11,6 +13,7 @@ from packaging import version
 from pytest_github_actions_annotate_failures.plugin import (
     _AnnotateWarnings,
     _build_workflow_command,
+    compute_path,
 )
 
 PYTEST_VERSION = version.parse(pytest.__version__)
@@ -280,6 +283,38 @@ def test_annotation_warning_runpath(
             "::warning file=some_path/test_annotation_warning_runpath.py,line=6::beware",
         ]
     )
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        os.path.join("..hidden", "test.py"),
+        os.path.join("tests", "test.py"),
+    ],
+)
+def test_compute_path_inside_workspace_is_relative(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, filename: str
+):
+    workspace = tmp_path / "repo"
+    workspace.mkdir()
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(workspace))
+    monkeypatch.delenv("PYTEST_RUN_PATH", raising=False)
+
+    assert compute_path(str(workspace / filename)) == filename
+
+
+def test_compute_path_outside_workspace_unchanged(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+):
+    workspace = tmp_path / "repo"
+    workspace.mkdir()
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(workspace))
+    monkeypatch.delenv("PYTEST_RUN_PATH", raising=False)
+
+    sibling = str(tmp_path / "outside" / "test.py")
+    traversal = str(workspace / ".." / "outside" / "test.py")
+    assert compute_path(sibling) == sibling
+    assert compute_path(traversal) == traversal
 
 
 def test_annotation_warning_cross_drive(monkeypatch: pytest.MonkeyPatch):
