@@ -317,6 +317,37 @@ def test_compute_path_outside_workspace_unchanged(
     assert compute_path(traversal) == traversal
 
 
+def test_annotation_warning_runpath_with_workspace(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+):
+    """When GITHUB_WORKSPACE is set, running from a subdirectory with PYTEST_RUN_PATH
+    must not duplicate the subdirectory prefix in warning annotations."""
+    repo = tmp_path / "repo"
+    tests_dir = repo / "tests"
+    tests_dir.mkdir(parents=True)
+    test_file = tests_dir / "test_example.py"
+    test_file.write_text("")
+
+    monkeypatch.chdir(tests_dir)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(repo))
+    monkeypatch.setenv("PYTEST_RUN_PATH", "tests")
+
+    w = warnings.WarningMessage(UserWarning("beware"), UserWarning, str(test_file), 5)
+    captured = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", captured)
+
+    _AnnotateWarnings().pytest_warning_recorded(
+        w,
+        when="call",
+        nodeid="test_example.py::test_fn",
+        location=("test_example.py", 5, "test_fn"),
+    )
+
+    expected = os.path.join("tests", "test_example.py")
+    assert captured.getvalue().strip() == f"::warning file={expected},line=5::beware"
+
+
 def test_annotation_warning_cross_drive(monkeypatch: pytest.MonkeyPatch):
     """Regression: os.path.relpath() raises ValueError on Windows when warning
     filename and CWD are on different drive letters; must not produce INTERNALERROR."""
