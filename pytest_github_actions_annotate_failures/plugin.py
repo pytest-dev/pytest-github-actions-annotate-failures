@@ -75,10 +75,6 @@ class _AnnotateErrors:
 
 def compute_path(filesystempath: str) -> str:
     """Extract and process location information from the report."""
-    runpath = os.environ.get("PYTEST_RUN_PATH")
-    if runpath:
-        filesystempath = os.path.join(runpath, filesystempath)
-
     # try to convert to absolute path in GitHub Actions
     workspace = os.environ.get("GITHUB_WORKSPACE")
     if workspace:
@@ -91,7 +87,11 @@ def compute_path(filesystempath: str) -> str:
             rel_path = filesystempath
         is_outside = rel_path == os.pardir or rel_path.startswith(os.pardir + os.sep)
         if not is_outside:
-            filesystempath = rel_path
+            return rel_path
+
+    runpath = os.environ.get("PYTEST_RUN_PATH")
+    if runpath:
+        filesystempath = os.path.join(runpath, filesystempath)
 
     return filesystempath
 
