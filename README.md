@@ -40,5 +40,12 @@ If your tests are run from a subdirectory of the git repository, you have to set
 
 This plugin also supports warning annotations when used with Pytest 6.0+. To disable warning annotations, pass `--exclude-warning-annotations` to pytest.
 
+### Job summary
+
+Pass `--github-actions-summary` to append outcome counts to the GitHub Actions job summary.
+The table includes passed, failed, skipped, xfailed, xpassed and error counts.
+It omits test names and failure details. This option uses pytest's terminal summary
+and requires `GITHUB_ACTIONS=true` and `GITHUB_STEP_SUMMARY`.
+
 ## Screenshot
 [![Image from Gyazo](https://i.gyazo.com/b578304465dd1b755ceb0e04692a57d9.png)](https://gyazo.com/b578304465dd1b755ceb0e04692a57d9)

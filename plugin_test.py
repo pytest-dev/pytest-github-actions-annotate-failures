@@ -640,3 +640,71 @@ def test_with_xdist_and_rerunfailures(
 #     x = 3
 #     y = 4
 #     assert x == y
+
+
+def test_job_summary(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch):
+    pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.mark.parametrize("n", [1, 2])
+        def test_pass(n): pass
+
+        @pytest.mark.parametrize("n", [1, 2, 3])
+        def test_failure(n): assert False, "sensitive message"
+        def test_skip(): pytest.skip()
+
+        @pytest.mark.xfail
+        def test_xfail(): assert False
+
+        @pytest.mark.xfail
+        def test_xpass(): pass
+
+        @pytest.fixture
+        def broken(): raise RuntimeError()
+
+        def test_error(broken): pass
+        """
+    )
+    summary = pytester.path / "summary.md"
+    summary.write_text("Previous results", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    result = pytester.runpytest_subprocess("--github-actions-summary")
+
+    result.assert_outcomes(
+        passed=2, failed=3, skipped=1, xfailed=1, xpassed=1, errors=1
+    )
+    assert summary.read_text(encoding="utf-8") == (
+        "Previous results\n\n### pytest results\n\n"
+        "| Passed | Failed | Skipped | XFailed | XPassed | Errors |\n"
+        "| --- | --- | --- | --- | --- | --- |\n"
+        "| 2 | 3 | 1 | 1 | 1 | 1 |\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("actions", "args"),
+    [("true", []), ("false", ["--github-actions-summary"])],
+)
+def test_job_summary_disabled(pytester, monkeypatch, actions, args):
+    pytester.makepyfile("def test_pass(): pass")
+    summary = pytester.path / "summary.md"
+    monkeypatch.setenv("GITHUB_ACTIONS", actions)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    pytester.runpytest_subprocess(*args).assert_outcomes(passed=1)
+    assert not summary.exists()
+
+
+def test_job_summary_write_error(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+):
+    pytester.makepyfile("def test_pass(): pass")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(pytester.path))
+
+    result = pytester.runpytest_subprocess("--github-actions-summary")
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.fnmatch_lines(["Could not write the GitHub Actions job summary."])

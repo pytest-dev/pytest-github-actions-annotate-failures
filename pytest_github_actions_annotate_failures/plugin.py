@@ -122,6 +122,34 @@ class _AnnotateWarnings:
         print(workflow_command, file=sys.stderr)
 
 
+class _JobSummary:
+    def pytest_terminal_summary(self, terminalreporter, config):
+        path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if (
+            not path
+            or os.environ.get("GITHUB_ACTIONS") != "true"
+            or config.option.collectonly
+        ):
+            return
+
+        outcomes = ("passed", "failed", "skipped", "xfailed", "xpassed", "error")
+        counts = " | ".join(
+            str(len(terminalreporter.stats.get(outcome, ()))) for outcome in outcomes
+        )
+        try:
+            with open(path, "a", encoding="utf-8") as summary:
+                summary.write(
+                    "\n\n### pytest results\n\n"
+                    "| Passed | Failed | Skipped | XFailed | XPassed | Errors |\n"
+                    "| --- | --- | --- | --- | --- | --- |\n"
+                    f"| {counts} |\n"
+                )
+        except OSError:
+            terminalreporter.write_line(
+                "Could not write the GitHub Actions job summary."
+            )
+
+
 def pytest_addoption(parser):
     group = parser.getgroup("pytest_github_actions_annotate_failures")
     group.addoption(
@@ -131,6 +159,12 @@ def pytest_addoption(parser):
         help="Exclude annotating warnings in GitHub Actions.",
     )
 
+    group.addoption(
+        "--github-actions-summary",
+        action="store_true",
+        help="Append pytest outcome counts to the GitHub Actions job summary.",
+    )
+
 
 def pytest_configure(config):
     # Plugins should not be registered for workers.
@@ -138,6 +172,9 @@ def pytest_configure(config):
     # so register only there to avoid duplicates.
     if config.pluginmanager.hasplugin("xdist") and hasattr(config, "workerinput"):
         return
+
+    if config.option.github_actions_summary:
+        config.pluginmanager.register(_JobSummary())
 
     if not config.option.exclude_warning_annotations:
         config.pluginmanager.register(_AnnotateWarnings(), "annotate_warnings")
