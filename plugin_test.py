@@ -106,6 +106,35 @@ def test_annotation_fail(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPa
     )
 
 
+@pytest.mark.parametrize("style", ["no", "line"])
+def test_annotation_without_traceback_locations(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, style: str
+):
+    pytester.makepyfile(
+        helper="""
+        def fail():
+            raise ValueError("oops")
+        """,
+        test_example="""
+        from helper import fail
+
+        def test_local():
+            assert 0
+
+        def test_helper():
+            fail()
+        """,
+    )
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    result = pytester.runpytest_subprocess(f"--tb={style}")
+    result.stderr.fnmatch_lines(
+        [
+            "::error file=test_example.py,line=4::test_local*assert 0*",
+            "::error file=test_example.py,line=6::test_helper*oops*",
+        ]
+    )
+
+
 def test_annotation_exception(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
