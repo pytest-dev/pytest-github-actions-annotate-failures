@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
 
 
 class _AnnotateErrors:
+    def __init__(self, rootpath: Path):
+        self.rootpath = rootpath
+
     @pytest.hookimpl(tryfirst=True)
     def pytest_runtest_logreport(self, report: TestReport):
         """Handle test reporting for all pytest versions."""
@@ -46,18 +50,21 @@ class _AnnotateErrors:
 
             # get the error message and line number from the actual error
             if isinstance(report.longrepr, ExceptionRepr):
-                if report.longrepr.reprcrash is not None:
-                    longrepr += "\n\n" + report.longrepr.reprcrash.message
+                crash = report.longrepr.reprcrash
+                if crash is not None:
+                    longrepr += "\n\n" + crash.message
                 tb_entries = report.longrepr.reprtraceback.reprentries
-                if tb_entries:
-                    entry = tb_entries[0]
-                    # Handle third-party exceptions
-                    if isinstance(entry, ReprEntry) and entry.reprfileloc is not None:
-                        lineno = entry.reprfileloc.lineno
-                        filesystempath = entry.reprfileloc.path
-
-                elif report.longrepr.reprcrash is not None:
-                    lineno = report.longrepr.reprcrash.lineno
+                entry = tb_entries[0] if tb_entries else None
+                # Handle third-party exceptions using the first traceback frame.
+                if isinstance(entry, ReprEntry) and entry.reprfileloc is not None:
+                    lineno = entry.reprfileloc.lineno
+                    filesystempath = entry.reprfileloc.path
+                elif crash is not None and Path(
+                    os.path.normpath(self.rootpath / filesystempath)
+                ) == Path(os.path.normpath(crash.path)):
+                    # --tb=no, line and native omit frame locations. Never borrow
+                    # a line number from a different file, e.g. a helper module.
+                    lineno = crash.lineno
             elif isinstance(report.longrepr, tuple):
                 filesystempath, lineno, message = report.longrepr
                 longrepr += "\n\n" + message
@@ -142,7 +149,7 @@ def pytest_configure(config):
     if not config.option.exclude_warning_annotations:
         config.pluginmanager.register(_AnnotateWarnings(), "annotate_warnings")
 
-    config.pluginmanager.register(_AnnotateErrors(), "annotate_errors")
+    config.pluginmanager.register(_AnnotateErrors(config.rootpath), "annotate_errors")
 
 
 def _build_workflow_command(

@@ -106,6 +106,40 @@ def test_annotation_fail(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPa
     )
 
 
+@pytest.mark.parametrize("style", ["no", "line", "native"])
+@pytest.mark.parametrize("rootdir", [".", "subdir"])
+def test_annotation_without_traceback_locations(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, style: str, rootdir: str
+):
+    pytester.makepyfile(
+        helper="""
+        def fail():
+            raise ValueError("oops")
+        """,
+        test_example="""
+        from helper import fail
+
+        def test_local():
+            assert 0
+
+        def test_helper():
+            fail()
+        """,
+    )
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    pytester.mkdir("subdir")
+    result = pytester.runpytest_subprocess(
+        f"--tb={style}", f"--rootdir={rootdir}", "test_example.py"
+    )
+    path = os.path.relpath("test_example.py", rootdir)
+    result.stderr.fnmatch_lines(
+        [
+            f"::error file={path},line=4::test_local*assert 0*",
+            f"::error file={path},line=6::test_helper*oops*",
+        ]
+    )
+
+
 def test_annotation_exception(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
