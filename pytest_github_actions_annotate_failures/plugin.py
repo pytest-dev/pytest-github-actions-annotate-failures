@@ -55,13 +55,14 @@ class _AnnotateErrors:
                     longrepr += "\n\n" + crash.message
                 tb_entries = report.longrepr.reprtraceback.reprentries
                 entry = tb_entries[0] if tb_entries else None
+                # Handle third-party exceptions using the first traceback frame.
                 if isinstance(entry, ReprEntry) and entry.reprfileloc is not None:
                     lineno = entry.reprfileloc.lineno
                     filesystempath = entry.reprfileloc.path
-                elif crash is not None and self.rootpath / filesystempath == Path(
-                    crash.path
-                ):
-                    # --tb=no and --tb=line omit frame locations. Never borrow
+                elif crash is not None and Path(
+                    os.path.normpath(self.rootpath / filesystempath)
+                ) == Path(os.path.normpath(crash.path)):
+                    # --tb=no, line and native omit frame locations. Never borrow
                     # a line number from a different file, e.g. a helper module.
                     lineno = crash.lineno
             elif isinstance(report.longrepr, tuple):
